@@ -25,3 +25,14 @@ Thumbs.db
 
 # Large temporary files
 *.log
+
+
+# Local editor configuration
+.vscode/
+
+# Local Python environments
+.venv/
+
+# Python test and cache artifacts
+.pytest_cache/
+__pycache__/

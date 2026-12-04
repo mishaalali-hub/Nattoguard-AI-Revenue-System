@@ -1,0 +1,31 @@
+{
+    "project": "Nattoguard AI Revenue System V2",
+    "model_type": "KMeans",
+    "n_clusters": 3,
+    "feature_names": [
+        "Administrative",
+        "Administrative_Duration",
+        "Informational",
+        "Informational_Duration",
+        "ProductRelated",
+        "ProductRelated_Duration"
+    ],
+    "preprocessing": [
+        "log1p",
+        "StandardScaler"
+    ],
+    "cluster_to_segment": {
+        "0": "Low Engagement Browsers",
+        "1": "Moderate Engagement Browsers",
+        "2": "High Engagement Browsers"
+    },
+    "development_samples": 9764,
+    "stability_ari_mean": 0.9982,
+    "sklearn_version": "1.9.0",
+    "artifact_sha256": "e4ac64f51701e81556398a9edd30fd4d2233b53ca739f8e4247079e7eaee9b27",
+    "limitations": [
+        "Offline session-level behavioral segmentation",
+        "Real-time feature timing is unverified",
+        "Engagement labels do not imply purchase intent"
+    ]
+}
