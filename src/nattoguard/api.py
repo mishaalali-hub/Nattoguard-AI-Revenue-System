@@ -8,6 +8,10 @@ FastAPI backend for:
 - Explainable business decision support
 """
 
+import os
+
+from fastapi.middleware.cors import CORSMiddleware
+
 from contextlib import asynccontextmanager
 import logging
 
@@ -101,6 +105,47 @@ app = FastAPI(
     version="2.0.0",
     lifespan=lifespan
 )
+
+
+
+# =====================================================
+# Configurable CORS Setup
+# =====================================================
+
+def configure_cors(
+    application: FastAPI,
+    origins_raw: str | None = None
+):
+    """Configure an explicit browser-origin allowlist."""
+
+    if origins_raw is None:
+        origins_raw = os.getenv(
+            "NATTOGUARD_ALLOWED_ORIGINS", ""
+        )
+
+    allowed_origins = [
+        origin.strip().rstrip("/")
+        for origin in origins_raw.split(",")
+        if origin.strip()
+    ]
+
+    if "*" in allowed_origins:
+        raise ValueError(
+            "Wildcard CORS origins are not permitted."
+        )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"]
+    )
+
+
+# Configure CORS for the actual application
+configure_cors(app)
+
 
 
 # =====================================================
