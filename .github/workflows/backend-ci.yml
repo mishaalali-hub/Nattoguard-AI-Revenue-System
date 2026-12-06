@@ -78,3 +78,145 @@ jobs:
       - name: Run backend tests
         run: |
           python -m pytest -q tests/
+
+
+  # ============================================
+  # Docker Container Integration Tests
+  # ============================================
+
+  docker-smoke-test:
+    name: Docker Build and API Smoke Test
+    runs-on: ubuntu-latest
+    needs: backend-tests
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Build Docker image
+        run: |
+          docker build --pull \
+            -t nattoguard-v2-api:ci .
+
+      - name: Start Docker container
+        run: |
+          docker run -d \
+            --name nattoguard-v2-ci \
+            -p 127.0.0.1:8010:8000 \
+            -e NATTOGUARD_ALLOWED_ORIGINS=http://localhost:3000 \
+            nattoguard-v2-api:ci
+
+      - name: Verify application startup
+        run: |
+          for attempt in {1..30}; do
+            if curl --fail --silent \
+              http://127.0.0.1:8010/health; then
+              echo "API health check passed."
+              exit 0
+            fi
+
+            sleep 2
+          done
+
+          echo "API failed to become healthy."
+          docker logs nattoguard-v2-ci
+          exit 1
+
+      - name: Verify ML inference and CORS
+        run: |
+          python3 - <<'PY'
+          import json
+          import urllib.request
+
+          base = "http://127.0.0.1:8010"
+
+          session = {
+              "Administrative": 0,
+              "Administrative_Duration": 0.0,
+              "Informational": 0,
+              "Informational_Duration": 0.0,
+              "ProductRelated": 5,
+              "ProductRelated_Duration": 240.0,
+              "SpecialDay": 0.0,
+              "Month": "Feb",
+              "OperatingSystems": 1,
+              "Browser": 1,
+              "Region": 1,
+              "TrafficType": 1,
+              "VisitorType": "Returning_Visitor",
+              "Weekend": False
+          }
+
+          payload = json.dumps(session).encode("utf-8")
+
+          def post(endpoint):
+              request = urllib.request.Request(
+                  base + endpoint,
+                  data=payload,
+                  headers={"Content-Type": "application/json"},
+                  method="POST"
+              )
+
+              with urllib.request.urlopen(
+                  request, timeout=10
+              ) as response:
+                  assert response.status == 200
+                  return json.load(response)
+
+          prediction = post("/predict")
+          analysis = post("/analyze")
+
+          probability = prediction["purchase_probability"]
+
+          assert 0 <= probability <= 1
+          assert abs(
+              probability -
+              analysis["purchase_prediction"]["purchase_probability"]
+          ) < 1e-10
+
+          assert analysis["segmentation"]["behavior_segment"] in {
+              "Low Engagement Browsers",
+              "Moderate Engagement Browsers",
+              "High Engagement Browsers"
+          }
+
+          assert analysis["decision"]["requires_human_review"] is True
+
+          preflight = urllib.request.Request(
+              base + "/analyze",
+              method="OPTIONS",
+              headers={
+                  "Origin": "http://localhost:3000",
+                  "Access-Control-Request-Method": "POST",
+                  "Access-Control-Request-Headers": "content-type"
+              }
+          )
+
+          with urllib.request.urlopen(
+              preflight, timeout=10
+          ) as response:
+              assert response.status == 200
+              assert response.headers.get(
+                  "Access-Control-Allow-Origin"
+              ) == "http://localhost:3000"
+
+          print("Prediction probability:", probability)
+          print(
+              "Segment:",
+              analysis["segmentation"]["behavior_segment"]
+          )
+          print(
+              "Priority:",
+              analysis["decision"]["priority"]
+          )
+          print("Docker inference and CORS tests passed.")
+          PY
+
+      - name: Show container logs on failure
+        if: failure()
+        run: docker logs nattoguard-v2-ci || true
+
+      - name: Clean up container
+        if: always()
+        run: docker rm -f nattoguard-v2-ci || true
