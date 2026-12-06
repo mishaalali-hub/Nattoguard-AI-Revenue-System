@@ -1,0 +1,80 @@
+
+# ====================================================
+# Nattoguard AI Revenue System V2
+# Backend Continuous Integration
+# ====================================================
+
+name: Nattoguard V2 Backend CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/ml-validation
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    name: Python Backend Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      PYTHONPATH: ${{ github.workspace }}/src
+
+    steps:
+      # 1. Check out repository source
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # 2. Configure compatible Python
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements-backend.txt
+            requirements-dev.txt
+
+      # 3. Install backend and test dependencies
+      - name: Install dependencies
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pip check
+
+      # 4. Verify required model artifacts and data
+      - name: Verify project assets
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          required = [
+              "models/v2/nattoguard_calibrated_xgboost.joblib",
+              "models/v2/nattoguard_behavior_kmeans.joblib",
+              "models/v2/model_metadata.json",
+              "models/v2/behavior_segment_metadata.json",
+              "data/processed/online_shoppers_cleaned.csv",
+          ]
+
+          for filename in required:
+              path = Path(filename)
+              assert path.is_file(), f"Missing: {filename}"
+              assert path.stat().st_size > 0, f"Empty: {filename}"
+              print(f"Verified: {filename}")
+
+          print("Required assets are present.")
+          PY
+
+      # 5. Run the complete automated test suite
+      - name: Run backend tests
+        run: |
+          python -m pytest -q tests/
