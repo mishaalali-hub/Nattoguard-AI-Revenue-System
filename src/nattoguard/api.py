@@ -28,6 +28,12 @@ from nattoguard.schemas import (
 )
 
 
+import secrets
+
+from fastapi import Depends, HTTPException
+from fastapi.security import APIKeyHeader
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -37,6 +43,24 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+
+    # Fail closed if production authentication
+    # is missing or inadequately configured.
+    environment = os.getenv(
+        "NATTOGUARD_ENV", "development"
+    ).lower()
+
+    configured_key = os.getenv(
+        "NATTOGUARD_API_KEY", ""
+    )
+
+    if environment == "production":
+        if len(configured_key) < 32:
+            raise RuntimeError(
+                "Production requires NATTOGUARD_API_KEY "
+                "with at least 32 characters."
+            )
+
 
     logger.info("Initializing Nattoguard AI services")
 
@@ -149,6 +173,53 @@ configure_cors(app)
 
 
 # =====================================================
+# Step 3.11A — API Key Authentication
+# =====================================================
+
+api_key_header = APIKeyHeader(
+    name="X-API-Key",
+    auto_error=False
+)
+
+
+def require_api_key(
+    provided_key: str | None = Depends(api_key_header)
+) -> None:
+    """
+    Protect ML endpoints with an optional
+    service-to-service API key.
+
+    Development without a configured key remains
+    compatible with existing local tests.
+    """
+
+    configured_key = os.getenv(
+        "NATTOGUARD_API_KEY", ""
+    )
+
+    environment = os.getenv(
+        "NATTOGUARD_ENV", "development"
+    ).lower()
+
+    if not configured_key:
+        if environment == "production":
+            raise HTTPException(
+                status_code=503,
+                detail="API authentication is not configured."
+            )
+        return
+
+    if not provided_key or not secrets.compare_digest(
+        provided_key,
+        configured_key
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or missing API key."
+        )
+
+
+# =====================================================
 # 3. Health Endpoint
 # =====================================================
 
@@ -170,12 +241,15 @@ def health_check():
 # 4. Purchase Prediction Endpoint
 # =====================================================
 
+
 @app.post(
     "/predict",
     response_model=PredictionResponse,
     tags=["Machine Learning"],
-    summary="Predict Customer Purchase Intent"
+    summary="Predict Customer Purchase Intent",
+    dependencies=[Depends(require_api_key)]
 )
+
 def predict_purchase_intent(
     session: PredictionRequest,
     request: Request
@@ -194,12 +268,15 @@ def predict_purchase_intent(
 # 5. Combined AI Analysis Endpoint
 # =====================================================
 
+
 @app.post(
     "/analyze",
     response_model=AnalysisResponse,
     tags=["AI Decision Support"],
-    summary="Analyze Customer Session"
+    summary="Analyze Customer Session",
+    dependencies=[Depends(require_api_key)]
 )
+
 def analyze_customer_session(
     session: PredictionRequest,
     request: Request
