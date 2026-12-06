@@ -98,12 +98,21 @@ jobs:
         run: |
           docker build --pull \
             -t nattoguard-v2-api:ci .
+            
+      - name: Generate temporary CI API key
+        shell: bash
+        run: |
+          CI_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          echo "::add-mask::$CI_KEY"
+          printf 'NATTOGUARD_CI_API_KEY=%s\n' "$CI_KEY" >> "$GITHUB_ENV"
 
       - name: Start Docker container
         run: |
           docker run -d \
             --name nattoguard-v2-ci \
             -p 127.0.0.1:8010:8000 \
+            -e NATTOGUARD_ENV=production \
+            -e NATTOGUARD_API_KEY="$NATTOGUARD_CI_API_KEY" \
             -e NATTOGUARD_ALLOWED_ORIGINS=http://localhost:3000 \
             nattoguard-v2-api:ci
 
@@ -128,6 +137,8 @@ jobs:
           python3 - <<'PY'
           import json
           import urllib.request
+          import os
+          import urllib.error
 
           base = "http://127.0.0.1:8010"
 
@@ -154,7 +165,10 @@ jobs:
               request = urllib.request.Request(
                   base + endpoint,
                   data=payload,
-                  headers={"Content-Type": "application/json"},
+                  headers={
+                      "Content-Type": "application/json",
+                      "X-API-Key": os.environ["NATTOGUARD_CI_API_KEY"]
+                  },
                   method="POST"
               )
 
@@ -166,6 +180,38 @@ jobs:
 
           prediction = post("/predict")
           analysis = post("/analyze")
+
+          # Verify missing and invalid API keys are rejected
+          for endpoint in ("/predict", "/analyze"):
+              for supplied_key in (None, "incorrect-ci-key"):
+                  headers = {
+                      "Content-Type": "application/json"
+                  }
+
+                  if supplied_key is not None:
+                      headers["X-API-Key"] = supplied_key
+
+                  request = urllib.request.Request(
+                      base + endpoint,
+                      data=payload,
+                      headers=headers,
+                      method="POST"
+                  )
+
+                  try:
+                      with urllib.request.urlopen(
+                          request, timeout=10
+                      ):
+                          raise AssertionError(
+                              f"{endpoint} accepted invalid credentials"
+                          )
+
+                  except urllib.error.HTTPError as exc:
+                      assert exc.code == 401, (
+                          f"{endpoint}: expected 401, got {exc.code}"
+                      )
+
+          print("Production API authentication checks passed.")
 
           probability = prediction["purchase_probability"]
 
