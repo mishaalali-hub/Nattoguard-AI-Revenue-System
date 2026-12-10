@@ -1,3 +1,4 @@
+import SessionAnalysis from "@/components/SessionAnalysis";
 export default function Home() {
   const features = [
     {
@@ -55,7 +56,7 @@ export default function Home() {
             learning models and transparent business rules.
           </p>
         </section>
-
+        <SessionAnalysis />
         <section className="grid gap-6 md:grid-cols-2">
           {features.map((feature) => (
             <article
