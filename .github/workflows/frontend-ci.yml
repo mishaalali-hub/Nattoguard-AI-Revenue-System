@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   frontend-checks:
-    name: Next.js Lint and Production Build
+    name: Next.js Lint, Assistant Tests and Build
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -35,7 +35,7 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
 
     steps:
-      # 1. Download repository
+      # 1. Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v6
 
@@ -47,7 +47,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      # 3. Install dependencies using the lockfile
+      # 3. Install dependencies
       - name: Install dependencies
         run: npm ci
 
@@ -55,6 +55,10 @@ jobs:
       - name: Run ESLint
         run: npm run lint
 
-      # 5. Verify production compilation
+      # 5. Run Customer Assistant unit tests
+      - name: Test Customer Assistant
+        run: npm exec -- vitest run tests/customer-assistant.test.tsx
+
+      # 6. Verify production build
       - name: Build Next.js application
         run: npm run build

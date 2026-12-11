@@ -1,7 +1,7 @@
-
 "use client";
 
 import { useState, type FormEvent } from "react";
+import CustomerAssistant from "./CustomerAssistant";
 
 type Session = {
   Administrative: number;
@@ -142,6 +142,12 @@ const inputClass =
   "bg-white px-3 py-2.5 text-sm text-slate-900 " +
   "outline-none focus:border-emerald-600 " +
   "focus:ring-2 focus:ring-emerald-100";
+
+const engagementLevels = [
+  { label: "Low", segment: "Low Engagement Browsers" },
+  { label: "Moderate", segment: "Moderate Engagement Browsers" },
+  { label: "High", segment: "High Engagement Browsers" },
+] as const;
 
 export default function SessionAnalysis() {
   const [session, setSession] =
@@ -347,85 +353,220 @@ export default function SessionAnalysis() {
             </h3>
 
             <div className="grid gap-5 md:grid-cols-2">
-              <article className="rounded-xl bg-slate-50 p-6">
-                <p className="text-sm text-slate-500">
-                  Estimated Purchase Probability
-                </p>
+              <article className="rounded-xl border border-slate-200 bg-slate-50 p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-medium text-slate-600">
+                      Estimated Purchase Probability
+                    </p>
 
-                <p className="mt-3 text-4xl font-bold text-slate-900">
-                  {probability.toFixed(1)}%
-                </p>
+                    <p className="mt-3 text-4xl font-bold tracking-tight text-slate-900">
+                      {probability.toFixed(1)}%
+                    </p>
+                  </div>
 
-                <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-200">
-                  <div
-                    className="h-full rounded-full bg-emerald-600"
-                    style={{
-                      width: `${Math.max(
-                        0,
-                        Math.min(100, probability)
-                      )}%`,
-                    }}
-                  />
+                  <span
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                      result.purchase_prediction.flagged_for_review
+                        ? "bg-amber-100 text-amber-900"
+                        : "bg-slate-200 text-slate-700"
+                    }`}
+                  >
+                    {result.purchase_prediction.flagged_for_review
+                      ? "Above screening threshold"
+                      : "Below screening threshold"}
+                  </span>
                 </div>
 
-                <p className="mt-3 text-xs text-slate-500">
-                  Decision threshold:{" "}
-                  {(
-                    result.purchase_prediction.decision_threshold *
-                    100
-                  ).toFixed(0)}
-                  %
-                </p>
+                <div className="mt-7">
+                  <div className="relative h-3 rounded-full bg-slate-200">
+                    <div
+                      className="h-full rounded-full bg-emerald-600 transition-all duration-500"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, probability))}%`,
+                      }}
+                    />
+
+                    <div
+                      className="absolute top-[-6px] h-6 w-0.5 bg-slate-900"
+                      style={{
+                        left: `${
+                          result.purchase_prediction.decision_threshold * 100
+                        }%`,
+                      }}
+                      title="Model screening threshold"
+                    />
+                  </div>
+
+                  <div className="mt-3 flex justify-between text-xs text-slate-500">
+                    <span>0%</span>
+                    <span>100%</span>
+                  </div>
+                </div>
+
+                <div className="mt-5 border-t border-slate-200 pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm text-slate-600">
+                      Screening Threshold
+                    </span>
+
+                    <span className="text-sm font-semibold text-slate-900">
+                      {(
+                        result.purchase_prediction.decision_threshold * 100
+                      ).toFixed(1)}
+                      %
+                    </span>
+                  </div>
+
+                  <p className="mt-3 text-xs leading-5 text-slate-500">
+                    This calibrated probability is a model estimate,
+                    not a guaranteed purchase outcome. The threshold
+                    is used for experimental screening and does not
+                    establish customer value or revenue impact.
+                  </p>
+                </div>
               </article>
 
-              <article className="rounded-xl bg-slate-50 p-6">
-                <p className="text-sm text-slate-500">
-                  Behavioral Engagement Segment
+              <article className="rounded-xl border border-slate-200 bg-slate-50 p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-medium text-slate-600">
+                      Behavioral Engagement Segment
+                    </p>
+                    <p className="mt-3 text-xl font-bold text-slate-900">
+                      {result.segmentation.behavior_segment}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700">
+                    K-Means · 3 segments
+                  </span>
+                </div>
+
+                <p className="mt-4 text-sm leading-6 text-slate-600">
+                  Browsing-engagement category assigned to this session.
                 </p>
 
-                <p className="mt-3 text-xl font-bold text-slate-900">
-                  {result.segmentation.behavior_segment}
-                </p>
+                <div
+                  className="mt-6 grid grid-cols-3 gap-2"
+                  aria-label="Browsing engagement segment categories"
+                >
+                  {engagementLevels.map((level) => {
+                    const selected =
+                      result.segmentation.behavior_segment === level.segment;
 
-                <p className="mt-3 text-sm text-slate-600">
-                  Cluster ID: {result.segmentation.cluster_id}
+                    return (
+                      <div
+                        key={level.segment}
+                        className={`rounded-lg border px-2 py-3 text-center text-xs font-semibold ${
+                          selected
+                            ? "border-emerald-600 bg-emerald-100 text-emerald-900"
+                            : "border-slate-200 bg-white text-slate-500"
+                        }`}
+                      >
+                        {level.label}
+                        {selected && (
+                          <span className="mt-1 block text-[10px] font-medium">
+                            Selected
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-4 text-sm">
+                  <span className="text-slate-600">Cluster identifier</span>
+                  <span className="font-semibold text-slate-900">
+                    {result.segmentation.cluster_id}
+                  </span>
+                </div>
+
+                <p className="mt-3 text-xs leading-5 text-slate-500">
+                  Segment labels describe browsing patterns, not purchase
+                  probability or customer value. Cluster identifiers are
+                  category IDs, not ranked scores.
                 </p>
               </article>
             </div>
 
-            <article className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-6">
-              <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">
-                Decision Engine
-              </p>
+            <article className="mt-5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              <div className="bg-slate-900 p-6 text-white">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
+                      Decision Intelligence · Rule-Based Policy
+                    </p>
+                    <h4 className="mt-3 text-2xl font-bold tracking-tight">
+                      {result.decision.priority}
+                    </h4>
+                    <p className="mt-2 text-sm leading-6 text-slate-300">
+                      Experimental next-step recommendation for this browsing session.
+                    </p>
+                  </div>
+                  <span className="rounded-full border border-slate-600 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200">
+                    Decision support only
+                  </span>
+                </div>
+              </div>
 
-              <h4 className="mt-2 text-xl font-bold text-slate-900">
-                {result.decision.priority}
-              </h4>
+              <div className="grid gap-4 p-6 md:grid-cols-2">
+                <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+                    Suggested Action
+                  </p>
+                  <p className="mt-3 text-sm leading-7 text-slate-800">
+                    {result.decision.suggested_action}
+                  </p>
+                </section>
 
-              <p className="mt-4 text-sm font-semibold text-slate-800">
-                Suggested Action
-              </p>
-              <p className="mt-1 text-sm leading-6 text-slate-700">
-                {result.decision.suggested_action}
-              </p>
+                <section className="rounded-xl border border-slate-200 bg-slate-50 p-5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">
+                    Decision Rationale
+                  </p>
+                  <p className="mt-3 text-sm leading-7 text-slate-700">
+                    {result.decision.rationale}
+                  </p>
+                </section>
+              </div>
 
-              <p className="mt-4 text-sm font-semibold text-slate-800">
-                Rationale
-              </p>
-              <p className="mt-1 text-sm leading-6 text-slate-700">
-                {result.decision.rationale}
-              </p>
+              <div className="grid gap-4 px-6 pb-6 sm:grid-cols-2">
+                <div className="rounded-lg border border-slate-200 p-4">
+                  <p className="text-xs font-medium text-slate-500">
+                    Suggested Assistant Workflow
+                  </p>
+                  <p className="mt-2 break-words text-sm font-semibold capitalize text-slate-900">
+                    {result.decision.chatbot_route.replaceAll("_", " ")}
+                  </p>
+                  <p className="mt-2 text-xs leading-5 text-slate-500">
+                    Routing suggestion only; no chatbot action has been initiated.
+                  </p>
+                </div>
 
-              <p className="mt-5 text-xs text-slate-500">
-                Chatbot route: {result.decision.chatbot_route}
-              </p>
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+                  <p className="text-xs font-medium text-amber-900">
+                    Review Status
+                  </p>
+                  <p className="mt-2 text-sm font-semibold text-amber-950">
+                    {result.decision.requires_human_review
+                      ? "Human review required"
+                      : "Human review recommended"}
+                  </p>
+                  <p className="mt-2 text-xs leading-5 text-amber-900">
+                    Validate the recommendation before any operational use.
+                  </p>
+                </div>
+              </div>
 
-              {result.decision.requires_human_review && (
-                <p className="mt-2 text-xs font-medium text-amber-800">
-                  Human review required before taking action.
+              <div className="border-t border-slate-200 bg-slate-50 px-6 py-4">
+                <p className="text-xs leading-5 text-slate-600">
+                  This is experimental, rule-based decision support. It is not
+                  proof of improved revenue or customer value, and it does not
+                  automatically send messages, offer discounts, or change any
+                  customer account.
                 </p>
-              )}
+              </div>
             </article>
+            <CustomerAssistant analysis={result} />
           </div>
         )}
       </div>
