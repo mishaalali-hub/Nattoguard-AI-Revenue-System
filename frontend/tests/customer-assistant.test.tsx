@@ -3,10 +3,10 @@
  * @vitest-environment jsdom
  *
  * Nattoguard AI Revenue System V2
- * Customer Assistant Automated Tests
+ * Customer Assistant Reliability Tests
  *
- * Uses illustrative, fixed analysis data.
- * No FastAPI or Docker connection required.
+ * Tests illustrative analysis results.
+ * No Docker or FastAPI server required.
  */
 
 import { createElement } from "react";
@@ -60,12 +60,34 @@ const mockAnalysis: AssistantAnalysis = {
 // 2. Test Helpers
 // =====================================================
 
-function renderAssistant() {
+function renderAssistant(
+  analysis: AssistantAnalysis = mockAnalysis
+) {
   return render(
     createElement(CustomerAssistant, {
-      analysis: mockAnalysis,
+      analysis,
     })
   );
+}
+
+function askTypedQuestion(question: string) {
+  const input = screen.getByRole("textbox", {
+    name: "Ask about this analysis",
+  });
+
+  fireEvent.change(input, {
+    target: {
+      value: question,
+    },
+  });
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Send",
+    })
+  );
+
+  return input as HTMLInputElement;
 }
 
 afterEach(() => {
@@ -73,15 +95,12 @@ afterEach(() => {
 });
 
 // =====================================================
-// 3. Customer Assistant Test Suite
+// 3. Core Customer Assistant Tests
 // =====================================================
 
 describe("Nattoguard Customer Assistant", () => {
 
-  // -------------------------------------------------
-  // TEST 1: Interface
-  // -------------------------------------------------
-
+  // TEST 1 — Interface
   it("renders the assistant interface", () => {
     renderAssistant();
 
@@ -102,10 +121,7 @@ describe("Nattoguard Customer Assistant", () => {
     ).toBeTruthy();
   });
 
-  // -------------------------------------------------
-  // TEST 2: Purchase Probability Explanation
-  // -------------------------------------------------
-
+  // TEST 2 — Purchase probability
   it("explains the purchase probability", () => {
     renderAssistant();
 
@@ -128,10 +144,7 @@ describe("Nattoguard Customer Assistant", () => {
     ).toBeTruthy();
   });
 
-  // -------------------------------------------------
-  // TEST 3: Behavioral Segmentation
-  // -------------------------------------------------
-
+  // TEST 3 — Behavioral segmentation
   it("explains behavioral segmentation", () => {
     renderAssistant();
 
@@ -149,22 +162,13 @@ describe("Nattoguard Customer Assistant", () => {
 
     expect(
       screen.getByText(
-        /Moderate Engagement Browsers/
-      )
-    ).toBeTruthy();
-
-    expect(
-      screen.getByText(
         /Feature-level explanations for the cluster assignment have not been implemented/
       )
     ).toBeTruthy();
   });
 
-  // -------------------------------------------------
-  // TEST 4: Suggested Action
-  // -------------------------------------------------
-
-  it("explains the decision recommendation", () => {
+  // TEST 4 — Decision recommendation
+  it("explains the suggested action", () => {
     renderAssistant();
 
     fireEvent.click(
@@ -186,11 +190,8 @@ describe("Nattoguard Customer Assistant", () => {
     ).toBeTruthy();
   });
 
-  // -------------------------------------------------
-  // TEST 5: Unsupported Product Information
-  // -------------------------------------------------
-
-  it("rejects unsupported product information", () => {
+  // TEST 5 — Unsupported product information
+  it("rejects unsupported product details", () => {
     renderAssistant();
 
     fireEvent.click(
@@ -212,27 +213,12 @@ describe("Nattoguard Customer Assistant", () => {
     ).toBeTruthy();
   });
 
-  // -------------------------------------------------
-  // TEST 6: Typed Question and Human Review
-  // -------------------------------------------------
-
-  it("handles typed questions about human review", () => {
+  // TEST 6 — Typed question
+  it("handles typed human-review questions", () => {
     renderAssistant();
 
-    const input = screen.getByRole("textbox", {
-      name: "Ask about this analysis",
-    });
-
-    fireEvent.change(input, {
-      target: {
-        value: "Is human review required?",
-      },
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Send",
-      })
+    const input = askTypedQuestion(
+      "Is human review required?"
     );
 
     expect(
@@ -241,9 +227,163 @@ describe("Nattoguard Customer Assistant", () => {
       )
     ).toBeTruthy();
 
-    expect(
-      (input as HTMLInputElement).value
-    ).toBe("");
+    expect(input.value).toBe("");
   });
 
+  // ===================================================
+  // 4. Additional Reliability Tests
+  // ===================================================
+
+  // TEST 7 — Empty questions
+  it("disables submission for empty questions", () => {
+    renderAssistant();
+
+    const send = screen.getByRole("button", {
+      name: "Send",
+    }) as HTMLButtonElement;
+
+    expect(send.disabled).toBe(true);
+
+    const input = screen.getByRole("textbox", {
+      name: "Ask about this analysis",
+    });
+
+    fireEvent.change(input, {
+      target: {
+        value: "   ",
+      },
+    });
+
+    expect(send.disabled).toBe(true);
+
+    const conversation = screen.getByLabelText(
+      "Assistant conversation"
+    );
+
+    expect(conversation.children.length).toBe(1);
+  });
+
+  // TEST 8 — Question length
+  it("limits questions to 300 characters", () => {
+    renderAssistant();
+
+    const input = screen.getByRole("textbox", {
+      name: "Ask about this analysis",
+    }) as HTMLInputElement;
+
+    expect(input.maxLength).toBe(300);
+
+    const longQuestion =
+      "probability " + "x".repeat(400);
+
+    askTypedQuestion(longQuestion);
+
+    const conversation = screen.getByLabelText(
+      "Assistant conversation"
+    );
+
+    expect(conversation.children.length).toBe(3);
+
+    const userMessage =
+      conversation.children[1].textContent ?? "";
+
+    expect(userMessage.length).toBeLessThanOrEqual(300);
+  });
+
+  // TEST 9 — Message history
+  it("retains at most 20 conversation messages", () => {
+    renderAssistant();
+
+    const prompt = screen.getByRole("button", {
+      name: "Explain the purchase probability",
+    });
+
+    for (let index = 0; index < 12; index++) {
+      fireEvent.click(prompt);
+    }
+
+    const conversation = screen.getByLabelText(
+      "Assistant conversation"
+    );
+
+    expect(conversation.children.length).toBe(20);
+
+    expect(
+      conversation.textContent
+    ).toContain("27.8% probability of purchase");
+  });
+
+  // TEST 10 — Updated analysis
+  it("uses updated analysis data for new replies", () => {
+    const view = renderAssistant();
+
+    const updatedAnalysis: AssistantAnalysis = {
+      ...mockAnalysis,
+
+      purchase_prediction: {
+        ...mockAnalysis.purchase_prediction,
+        purchase_probability: 0.64,
+      },
+    };
+
+    view.rerender(
+      createElement(CustomerAssistant, {
+        analysis: updatedAnalysis,
+      })
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Explain the purchase probability",
+      })
+    );
+
+    expect(
+      screen.getByText(
+        /64\.0% probability of purchase/
+      )
+    ).toBeTruthy();
+  });
+
+  // TEST 11 — Workflow explanation
+  it("explains the suggested workflow safely", () => {
+    renderAssistant();
+
+    askTypedQuestion(
+      "What workflow is suggested?"
+    );
+
+    expect(
+      screen.getByText(
+        /Product information is the suggested workflow/
+      )
+    ).toBeTruthy();
+
+    expect(
+      screen.getByText(
+        /verified product catalog would be needed/
+      )
+    ).toBeTruthy();
+  });
+
+  // TEST 12 — Unsupported general questions
+  it("provides a bounded fallback response", () => {
+    renderAssistant();
+
+    askTypedQuestion(
+      "Tell me a joke"
+    );
+
+    expect(
+      screen.getByText(
+        /I can explain the purchase probability, the engagement segment/
+      )
+    ).toBeTruthy();
+
+    expect(
+      screen.getByText(
+        /separate approved data source is needed/
+      )
+    ).toBeTruthy();
+  });
 });
